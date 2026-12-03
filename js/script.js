@@ -7167,7 +7167,26 @@ function getShopDetailAddressLine(shop) {
 window.getShopDetailAddressLine = getShopDetailAddressLine;
 
 // 업체 카드 생성
+function shopHasPhone(shop) {
+  return String(shop && shop.phone ? shop.phone : '').replace(/\D/g, '').length >= 8;
+}
+
+function shopHasCourses(shop) {
+  const courses = (shop && shop.courses) || [];
+  return courses.some((block) => {
+    const items = (block && (block.items || block.courses)) || [];
+    return items.length > 0;
+  });
+}
+
+function isListedShop(shop) {
+  if (!shop) return false;
+  if (shop.listed === false) return false;
+  return shopHasPhone(shop) && shopHasCourses(shop);
+}
+
 function createShopCard(shop) {
+  if (!isListedShop(shop)) return '';
   const displayName = createShopDisplayName(shop);
   // 출장마사지의 경우 지역명만 표시
   let locationInfo;
@@ -7883,6 +7902,22 @@ function displayMassageShops(shops, options = {}) {
     sortedShops = [...shops];
   } else {
     sortedShops = sortShops([...shops]);
+  }
+
+  sortedShops = sortedShops.filter(isListedShop);
+
+  if (!sortedShops.length) {
+    listEl.innerHTML = `
+            <div class="empty-state">
+                <i class="fas fa-search"></i>
+                <h3>검색 결과가 없습니다</h3>
+                <p>다른 지역이나 필터를 선택해보세요.</p>
+            </div>
+        `;
+    listEl.classList.add('sorted');
+    listEl.style.opacity = '1';
+    listEl.style.visibility = 'visible';
+    return;
   }
 
   listEl.innerHTML = sortedShops

@@ -49,6 +49,55 @@ def esc(s) -> str:
     return escape(str(s or ""), quote=True)
 
 
+def has_phone(shop: dict) -> bool:
+    return len(re.sub(r"\D", "", str(shop.get("phone") or ""))) >= 8
+
+
+def has_courses(shop: dict) -> bool:
+    for block in shop.get("courses") or []:
+        items = block.get("items") or block.get("courses") or []
+        if items:
+            return True
+    return False
+
+
+def is_listed(shop: dict) -> bool:
+    if shop.get("listed") is False:
+        return False
+    return has_phone(shop) and has_courses(shop)
+
+
+def other_shops_href(shop: dict) -> str:
+    region_pages = {
+        "제주": "jeju-massage.html",
+        "서울": "seoul-massage.html",
+        "부산": "busan-massage.html",
+        "대구": "daegu-massage.html",
+        "인천": "incheon-massage.html",
+        "광주": "gwangju-massage.html",
+        "대전": "daejeon-massage.html",
+        "울산": "ulsan-massage.html",
+        "세종": "sejong-massage.html",
+        "경기": "gyeonggi-massage.html",
+        "강원": "gangwon-massage.html",
+        "충북": "chungbuk-massage.html",
+        "충남": "chungnam-massage.html",
+        "전북": "jeonbuk-massage.html",
+        "전남": "jeonnam-massage.html",
+        "경북": "gyeongbuk-massage.html",
+        "경남": "gyeongnam-massage.html",
+    }
+    page = region_pages.get(str(shop.get("region") or ""))
+    if not page:
+        return "index.html"
+    theme = "outcall" if is_outcall(shop) else "massage"
+    district = str(shop.get("district") or "")
+    q = f"theme={theme}"
+    if district:
+        q = f"district={district}&{q}"
+    return f"{page}?{q}"
+
+
 def is_outcall(shop: dict) -> bool:
     t = str(shop.get("type") or "")
     return t == "출장마사지" or t == "outcall" or "출장" in t
@@ -130,17 +179,7 @@ def course_html(shop: dict) -> str:
                 "</div></div>"
             )
     if not rows:
-        price = shop.get("price") or ""
-        if price:
-            rows.append(
-                '<div class="course-item-block"><div class="course-table-row">'
-                f'<span class="course-col-name">{esc(shop.get("name") or "기본")}</span>'
-                '<span class="course-col-time">-</span>'
-                f'<span class="course-col-price">{esc(price)}</span>'
-                "</div></div>"
-            )
-        else:
-            return '<p class="courses-empty">등록된 코스 정보가 없습니다.</p>'
+        return '<p class="courses-empty">등록된 코스 정보가 없습니다.</p>'
     return '<div class="course-table">' + "".join(rows) + "</div>"
 
 
@@ -275,6 +314,18 @@ def build_page(template: str, shop: dict, reviews: list, articles: dict | None =
     address_html += "</div>"
 
     html = template
+    if not is_listed(shop):
+        html = html.replace('<body class="detail-page">', '<body class="detail-page incomplete-shop">', 1)
+        html = html.replace(
+            '<div id="incompleteShopPanel" class="incomplete-shop-panel" hidden>',
+            '<div id="incompleteShopPanel" class="incomplete-shop-panel">',
+            1,
+        )
+        html = replace_once(
+            html,
+            '<a href="index.html" id="incompleteShopCta" class="incomplete-shop-cta">다른업체 확인하기</a>',
+            f'<a href="{esc(other_shops_href(shop))}" id="incompleteShopCta" class="incomplete-shop-cta">다른업체 확인하기</a>',
+        )
     html = replace_once(
         html,
         '    <meta name="viewport"',
@@ -383,16 +434,24 @@ def build_page(template: str, shop: dict, reviews: list, articles: dict | None =
         '<div id="reviewsList" class="reviews-list"></div>',
         f'<div id="reviewsList" class="reviews-list">{reviews_html(reviews)}</div>',
     )
-    noscript = (
-        "<noscript><article>"
-        f"<h1>{esc(name)}</h1>"
-        f"<p>{esc(desc)}</p>"
-        f"<p>주소 {esc(shop.get('address'))}</p>"
-        f"<p>전화 {esc(shop.get('phone'))}</p>"
-        f"<p>영업 {esc(shop.get('operatingHours'))}</p>"
-        f"<p>{esc(intro)}</p>"
-        "</article></noscript>\n            "
-    )
+    if is_listed(shop):
+        noscript = (
+            "<noscript><article>"
+            f"<h1>{esc(name)}</h1>"
+            f"<p>{esc(desc)}</p>"
+            f"<p>주소 {esc(shop.get('address'))}</p>"
+            f"<p>전화 {esc(shop.get('phone'))}</p>"
+            f"<p>영업 {esc(shop.get('operatingHours'))}</p>"
+            f"<p>{esc(intro)}</p>"
+            "</article></noscript>\n            "
+        )
+    else:
+        noscript = (
+            "<noscript><article>"
+            "<p>이 업체는 확인할 수 있는 전화번호·코스 정보가 없습니다.</p>"
+            f'<p><a href="{esc(other_shops_href(shop))}">다른업체 확인하기</a></p>'
+            "</article></noscript>\n            "
+        )
     html = replace_once(html, '<div class="detail-body">', noscript + '<div class="detail-body">')
     return html
 

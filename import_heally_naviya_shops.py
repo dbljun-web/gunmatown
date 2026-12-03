@@ -100,6 +100,27 @@ def nk(s: str) -> str:
     return re.sub(r"[^가-힣A-Za-z0-9]", "", s or "").lower()
 
 
+def pick_heally_phone(item: dict) -> str:
+    ph = str(item.get("phone") or "").strip()
+    if phone_digits(ph):
+        return ph
+    src = item.get("phone_source")
+    kakao = item.get("kakao") if isinstance(item.get("kakao"), dict) else {}
+    kt = ""
+    if isinstance(src, dict):
+        kt = str(src.get("kakao_tel") or "").strip()
+        status = str(item.get("phone_status") or src.get("match_type") or "")
+        if phone_digits(kt) and "다른상호" in status:
+            kn = core_name(src.get("kakao_name") or "")
+            nm = core_name(item.get("name") or "")
+            if kn and nm and kn != nm and kn not in nm and nm not in kn:
+                kt = ""
+    if not kt and kakao:
+        kt = str(kakao.get("kakao_tel") or "").strip()
+    nt = str(item.get("naviya_tel") or "").strip()
+    return kt or nt or ""
+
+
 def phone_digits(s: str) -> str:
     d = re.sub(r"\D", "", s or "")
     if len(d) < 9:
@@ -273,11 +294,7 @@ def load_heally() -> tuple[dict[str, dict], dict[str, str]]:
         for item in data:
             if not isinstance(item, dict) or not item.get("code"):
                 continue
-            ph = item.get("phone") or ""
-            kakao = item.get("kakao") or {}
-            if isinstance(kakao, dict):
-                ph = ph or kakao.get("kakao_tel") or ""
-            ph = ph or item.get("naviya_tel") or ""
+            ph = pick_heally_phone(item)
             if ph:
                 phones[item["code"]] = ph
     return shops, phones

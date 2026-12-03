@@ -108,6 +108,87 @@ function getShopData(shopId) {
   return null;
 }
 
+function shopHasPhone(shop) {
+  return String(shop && shop.phone ? shop.phone : '').replace(/\D/g, '').length >= 8;
+}
+
+function shopHasCourses(shop) {
+  const courses = (shop && shop.courses) || [];
+  return courses.some((block) => {
+    const items = (block && (block.items || block.courses)) || [];
+    return items.length > 0;
+  });
+}
+
+function isListedShop(shop) {
+  if (!shop) return false;
+  if (shop.listed === false) return false;
+  return shopHasPhone(shop) && shopHasCourses(shop);
+}
+
+function otherShopsHref(shop) {
+  if (typeof window.goToRegionPageWithTheme === 'function') {
+    return null;
+  }
+  const regionPages = {
+    제주: 'jeju-massage.html',
+    서울: 'seoul-massage.html',
+    부산: 'busan-massage.html',
+    대구: 'daegu-massage.html',
+    인천: 'incheon-massage.html',
+    광주: 'gwangju-massage.html',
+    대전: 'daejeon-massage.html',
+    울산: 'ulsan-massage.html',
+    세종: 'sejong-massage.html',
+    경기: 'gyeonggi-massage.html',
+    강원: 'gangwon-massage.html',
+    충북: 'chungbuk-massage.html',
+    충남: 'chungnam-massage.html',
+    전북: 'jeonbuk-massage.html',
+    전남: 'jeonnam-massage.html',
+    경북: 'gyeongbuk-massage.html',
+    경남: 'gyeongnam-massage.html',
+  };
+  const page = regionPages[shop.region];
+  if (!page) return 'index.html';
+  const theme = isOutcallShop(shop) ? 'outcall' : 'massage';
+  const params = new URLSearchParams();
+  if (shop.district) params.set('district', shop.district);
+  params.set('theme', theme);
+  const q = params.toString();
+  return q ? `${page}?${q}` : page;
+}
+
+function displayIncompleteShop(shop) {
+  document.body.classList.add('incomplete-shop');
+  const panel = document.getElementById('incompleteShopPanel');
+  const cta = document.getElementById('incompleteShopCta');
+  if (panel) panel.hidden = false;
+  if (cta) {
+    const href = otherShopsHref(shop);
+    if (href) cta.setAttribute('href', href);
+    cta.onclick = (e) => {
+      if (typeof window.goToRegionPageWithTheme === 'function') {
+        e.preventDefault();
+        window.goToRegionPageWithTheme(
+          shop.region,
+          shop.district,
+          isOutcallShop(shop) ? 'outcall' : 'massage'
+        );
+        return;
+      }
+      if (typeof goToRegionPage === 'function' && shop.region) {
+        e.preventDefault();
+        goToRegionPage(shop.region, shop.district);
+      }
+    };
+  }
+  const titleEl = document.getElementById('pageTitle');
+  if (titleEl) {
+    titleEl.textContent = '업체 정보를 확인할 수 없습니다 | 건마타운';
+  }
+}
+
 // 상세 페이지 데이터 로드 (중복 방지)
 async function loadShopDetail() {
   // 이미 로드된 경우 중복 실행 방지
@@ -136,6 +217,13 @@ async function loadShopDetail() {
 
   // 로딩 상태 설정
   isPageLoaded = true;
+
+  if (!isListedShop(shop)) {
+    displayIncompleteShop(shop);
+    setupDetailAdminActions(shop);
+    if (typeof initAuthUi === 'function') initAuthUi();
+    return;
+  }
 
   // 모든 정보를 즉시 로드 (성능 최적화)
   displayShopInfo(shop);
@@ -2077,6 +2165,7 @@ function pickNearbyShops(currentShop, limit) {
 
   const candidates = all.filter((shop) => {
     if (!shop || String(shop.id) === currentId) return false;
+    if (!isListedShop(shop)) return false;
     if (isOutcallShop(shop) !== wantOutcall) return false;
     const d = String(shop.district || '').trim();
     if (district) return d === district;

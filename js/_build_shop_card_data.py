@@ -137,16 +137,28 @@ def compact_key(s: str) -> str:
     return re.sub(r"\s+", "", s or "")
 
 
+def hangul_key(s: str) -> str:
+    return re.sub(r"[^가-힣A-Za-z0-9]", "", s or "")
+
+
 def is_section_header(t: str) -> str | None:
-    key = compact_key(t)
-    if key in ("프로그램", "프로그렘"):
-        return "program"
-    if key in ("관리사님", "관리사"):
-        return "staff"
-    if key in ("영업시간",):
-        return "hours"
-    if key in ("오시는길", "방문지역", "홈케어", "출장지역"):
-        return "way"
+    key = hangul_key(t)
+    if not key:
+        return None
+    pairs = (
+        ("프로그램", "program"),
+        ("프로그렘", "program"),
+        ("관리사님", "staff"),
+        ("관리사", "staff"),
+        ("영업시간", "hours"),
+        ("오시는길", "way"),
+        ("방문지역", "way"),
+        ("출장지역", "way"),
+        ("홈케어", "way"),
+    )
+    for label, mode in pairs:
+        if key == label or (key.endswith(label) and len(key) <= len(label) + 4):
+            return mode
     return None
 
 
@@ -230,29 +242,45 @@ def format_man_price(num_text: str) -> str:
     return f"{won:,}원"
 
 
+COURSE_ARROW = r"[➜→➤➢➣▶▷➳❥➔➡~:>-]"
+COURSE_PRICE = r"([0-9]+(?:\.[0-9]+)?\s*만?원?|[0-9,]+원?|[0-9]+(?:\.[0-9]+)?~\s*[0-9]+(?:\.[0-9]+)?\s*만?)"
+
+
 def parse_course_line(line: str) -> dict | None:
     t = clean_line(line)
-    t = t.lstrip("❤♥★☆●◆▷▶-· ").strip()
+    t = t.lstrip("❤♥★☆●◆▷▶-·☞ ").strip()
     if not t or "할인은" in t or "현금가" in t or "천연" in t:
         return None
 
     # A코스 / A 코스 / A 060분 / 고급 / 다리전체 등
     patterns = [
+        # 단일코스 60분 ➳ 16만 / A코스 60분 ➜ 12만
+        re.compile(
+            rf"^(.{{0,24}}?)\s*([0-9]{{2,3}})\s*분\s*{COURSE_ARROW}+\s*{COURSE_PRICE}$"
+        ),
         # A코스 60분 ➜ 12만
         re.compile(
-            r"^([A-Za-z]?)\s*코스?\s*([0-9]{2,3})\s*분\s*[➜→>:~-]+\s*([0-9]+(?:\.[0-9]+)?\s*만?원?|[0-9,]+원?)$"
+            rf"^([A-Za-z]?)\s*코스?\s*([0-9]{{2,3}})\s*분\s*{COURSE_ARROW}+\s*{COURSE_PRICE}$"
         ),
         # A 60분 ➜ 8만
         re.compile(
-            r"^([A-Za-z])\s*([0-9]{2,3})\s*분\s*[➜→>:~-]+\s*([0-9]+(?:\.[0-9]+)?\s*만?원?|[0-9,]+원?)$"
+            rf"^([A-Za-z])\s*([0-9]{{2,3}})\s*분\s*{COURSE_ARROW}+\s*{COURSE_PRICE}$"
+        ),
+        # 60분 ➜ 8만
+        re.compile(
+            rf"^([0-9]{{2,3}})\s*분\s*{COURSE_ARROW}+\s*{COURSE_PRICE}$"
         ),
         # 고급 브라질리언 / 다리전체 ➜ 12만  (이름 + 가격, 시간 없음)
         re.compile(
-            r"^(.+?)\s*[➜→>:~-]+\s*([0-9]+(?:\.[0-9]+)?\s*만?원?|[0-9,]+원?|[0-9]+(?:\.[0-9]+)?~\s*[0-9]+(?:\.[0-9]+)?\s*만?)$"
+            rf"^(.+?)\s*{COURSE_ARROW}+\s*{COURSE_PRICE}$"
         ),
         # A코스 ➜ 09만 (시간 없음)
         re.compile(
-            r"^([A-Za-z])\s*코스?\s*[➜→>:~-]+\s*([0-9]+(?:\.[0-9]+)?\s*만?원?|[0-9,]+원?)$"
+            rf"^([A-Za-z])\s*코스?\s*{COURSE_ARROW}+\s*{COURSE_PRICE}$"
+        ),
+        # 60분 16만 (화살표 없는 한 줄)
+        re.compile(
+            r"^(.{0,24}?)\s*([0-9]{2,3})\s*분\s+([0-9]+(?:\.[0-9]+)?\s*만원?|[0-9,]+원)$"
         ),
     ]
 
@@ -260,8 +288,22 @@ def parse_course_line(line: str) -> dict | None:
         m = pat.match(t)
         if not m:
             continue
-        if i == 0:
-            letter, mins, price = m.groups()
+        g = m.groups()
+        if i in (0, 6):
+            name, mins, price = g
+            name = clean_line(name).strip("[]()【】「」/- ")
+            if not name or name in ("코스", "단일"):
+                name = "코스"
+            elif name.endswith("코스") is False and len(name) <= 12 and "분" not in name:
+                pass
+            return {
+                "name": name or "코스",
+                "duration": f"{int(mins)}분",
+                "price": format_man_price(price),
+                "description": t,
+            }
+        if i == 1:
+            letter, mins, price = g
             name = f"{letter}코스" if letter else "코스"
             return {
                 "name": name,
@@ -269,18 +311,26 @@ def parse_course_line(line: str) -> dict | None:
                 "price": format_man_price(price),
                 "description": t,
             }
-        if i == 1:
-            letter, mins, price = m.groups()
+        if i == 2:
+            letter, mins, price = g
             return {
                 "name": f"{letter}코스",
                 "duration": f"{int(mins)}분",
                 "price": format_man_price(price),
                 "description": t,
             }
-        if i == 2:
-            name, price = m.groups()
+        if i == 3:
+            mins, price = g
+            return {
+                "name": "코스",
+                "duration": f"{int(mins)}분",
+                "price": format_man_price(price),
+                "description": t,
+            }
+        if i == 4:
+            name, price = g
             name = clean_line(name)
-            name = re.sub(r"\s*[➜→].*$", "", name).strip()
+            name = re.sub(r"\s*[➜→➤➢➣▶▷➳❥➔➡].*$", "", name).strip()
             if len(name) > 40:
                 return None
             if any(x in name for x in ("할인", "현금", "회원", "건마시티")):
@@ -296,8 +346,8 @@ def parse_course_line(line: str) -> dict | None:
                 "price": format_man_price(price),
                 "description": t,
             }
-        if i == 3:
-            letter, price = m.groups()
+        if i == 5:
+            letter, price = g
             return {
                 "name": f"{letter}코스",
                 "duration": "",

@@ -5859,6 +5859,53 @@ body.detail-page .staff-card {
   font-weight: 800;
 }
 
+.incomplete-shop-panel {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 24px 14px 40px;
+  padding: 28px 18px;
+  text-align: center;
+}
+
+.incomplete-shop-panel:not([hidden]) {
+  display: flex;
+}
+
+body.incomplete-shop .detail-gallery,
+body.incomplete-shop .detail-tabs,
+body.incomplete-shop .detail-body,
+body.incomplete-shop .detail-action-bar {
+  display: none !important;
+}
+
+.incomplete-shop-text {
+  margin: 0;
+  color: #475569;
+  font-size: 0.98rem;
+  line-height: 1.55;
+}
+
+.incomplete-shop-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 220px;
+  padding: 14px 22px;
+  border-radius: 12px;
+  background: #e11d68;
+  color: #fff;
+  font-size: 1.02rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.incomplete-shop-cta:hover {
+  background: #be185d;
+}
+
 @media (max-width: 480px) {
   .courses-card {
     padding: 0;

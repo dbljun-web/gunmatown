@@ -152,8 +152,18 @@ function parseFilename(name, districtMap) {
   return info;
 }
 
+function isListed(shop) {
+  if (!shop || shop.listed === false) return false;
+  const phone = String(shop.phone || '').replace(/\D/g, '');
+  const courses = shop.courses || [];
+  const hasCourse = courses.some(
+    (block) => ((block && (block.items || block.courses)) || []).length > 0
+  );
+  return phone.length >= 8 && hasCourse;
+}
+
 function pickShops(shops, info) {
-  let pool = shops.slice();
+  let pool = shops.filter(isListed);
   if (info.filter === 'outcall') pool = pool.filter(isOutcall);
   else if (info.filter === 'massage') pool = pool.filter(isMassage);
   else if (THEMES[info.filter]) {
@@ -174,7 +184,7 @@ function pickShops(shops, info) {
   const rest = pool.filter((s) => !dongHits.includes(s) && !distHits.includes(s));
   const ordered = [...dongHits, ...distHits, ...rest];
   if (ordered.length) return ordered.slice(0, MAX_CARDS);
-  return shops.filter(isMassage).slice(0, Math.min(12, MAX_CARDS));
+  return pool.filter(isMassage).slice(0, Math.min(12, MAX_CARDS));
 }
 
 function displayName(shop) {
@@ -220,7 +230,7 @@ function cardHtml(shop) {
   const addr = addressLine(shop);
   return `<a class="massage-card" data-type="${esc(type)}" data-region="${esc(shop.region || '')}" href="shop/${shop.id}.html" style="cursor: pointer; text-decoration: none; color: inherit;">
             <div class="card-image">
-                <img src="${esc(img)}" alt="${esc(alt)}" class="shop-image" width="300" height="200" loading="lazy">
+                <img src="${esc(img)}" alt="${esc(alt)}" class="shop-image" width="300" height="200" loading="lazy" />
                 <div class="image-overlay">${badge}${outBadge}</div>
             </div>
             <div class="card-content">
@@ -262,6 +272,23 @@ function jsonLdItems(shops, title, desc) {
   );
 }
 
+const VOID_TAGS = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'param',
+  'source',
+  'track',
+  'wbr',
+]);
+
 function replaceInnerById(html, id, inner) {
   const token = `id="${id}"`;
   const idx = html.indexOf(token);
@@ -285,7 +312,8 @@ function replaceInnerById(html, id, inner) {
     } else {
       const selfClose = html.indexOf('>', nextOpen);
       const snippet = html.slice(nextOpen, selfClose + 1);
-      if (!snippet.endsWith('/>')) depth++;
+      const tag = snippet.slice(1).split(/[\s>/]/, 1)[0].toLowerCase();
+      if (!snippet.endsWith('/>') && !VOID_TAGS.has(tag)) depth++;
       i = selfClose + 1;
     }
   }

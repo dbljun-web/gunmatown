@@ -658,7 +658,7 @@
       <section class="shop-list" id="shopList"></section>
     </div>
 
-    <script src="js/shop-card-data.js"></script>
+    <script src="js/shop-card-data.js?v=20261203c"></script>
     <script>
       /* 카카오 JavaScript 키. 발급 후 아래 값을 교체하세요.
          1) https://developers.kakao.com 앱 생성
@@ -1461,7 +1461,9 @@
         } catch {
           /* 공개 목록만 사용 */
         }
-        return shops.map(enrichShop);
+        return shops
+          .map(enrichShop)
+          .filter((s) => s && s.listed !== false);
       }
 
       function loadScript(src) {
