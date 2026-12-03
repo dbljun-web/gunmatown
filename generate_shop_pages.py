@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CARD = ROOT / "js" / "shop-card-data.js"
 REVIEWS = ROOT / "js" / "shop-reviews.js"
+ARTICLES = ROOT / "js" / "shop-articles.js"
 DETAIL = ROOT / "detail.html"
 OUT_DIR = ROOT / "shop"
 BASE_URL = "https://gunmatown.com"
@@ -71,7 +72,22 @@ def area_label(shop: dict) -> str:
     return district or dong
 
 
-def intro_text(shop: dict) -> str:
+def article_map() -> dict:
+    if not ARTICLES.exists():
+        return {}
+    data = load_js_assign(ARTICLES, "window.shopArticles =")
+    if isinstance(data, dict):
+        return {str(k): v for k, v in data.items()}
+    return {}
+
+
+def intro_text(shop: dict, articles: dict | None = None) -> str:
+    if articles:
+        raw = articles.get(str(shop.get("id")))
+        if isinstance(raw, dict):
+            raw = raw.get("article")
+        if isinstance(raw, str) and len(raw.strip()) >= 80:
+            return raw.strip()
     text = str(shop.get("description") or "").strip()
     if not text:
         text = str(shop.get("detailContent") or "").split("【")[0].strip()
@@ -208,7 +224,7 @@ def replace_once(html: str, old: str, new: str) -> str:
     return html.replace(old, new, 1)
 
 
-def build_page(template: str, shop: dict, reviews: list) -> str:
+def build_page(template: str, shop: dict, reviews: list, articles: dict | None = None) -> str:
     sid = shop["id"]
     name = display_name(shop)
     region_kw = REGION_KW.get(str(shop.get("region") or ""), f"{shop.get('region') or ''}마사지")
@@ -246,7 +262,7 @@ def build_page(template: str, shop: dict, reviews: list) -> str:
     alt = shop.get("alt") or f"{area_label(shop)} {shop.get('name')} 마사지 업체 사진"
     abs_img = f"{BASE_URL}/{img.lstrip('/')}"
     type_text = shop.get("typeLabel") or ("힐링샵" if shop.get("showHealingShop") else "")
-    intro = intro_text(shop)
+    intro = intro_text(shop, articles)
     dirs = direction_lines(shop)
     landmark = dirs[0] if dirs else ""
     address_html = (
@@ -384,6 +400,7 @@ def build_page(template: str, shop: dict, reviews: list) -> str:
 def main() -> None:
     shops = load_js_assign(CARD, "window.shopCardData =")
     review_map = load_js_assign(REVIEWS, "window.shopReviews =")
+    articles = article_map()
     template = DETAIL.read_text(encoding="utf-8")
     template = re.sub(
         r'\s*<script id="legacyDetailRedirect">[\s\S]*?</script>',
@@ -397,7 +414,9 @@ def main() -> None:
     for shop in shops:
         sid = str(shop["id"])
         reviews = review_map.get(sid) or review_map.get(shop["id"]) or []
-        (OUT_DIR / f"{sid}.html").write_text(build_page(template, shop, reviews), encoding="utf-8")
+        (OUT_DIR / f"{sid}.html").write_text(
+            build_page(template, shop, reviews, articles), encoding="utf-8"
+        )
     print(f"[완료] {len(shops)}개 → {OUT_DIR}")
 
 

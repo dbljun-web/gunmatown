@@ -557,6 +557,14 @@ function setupShopImages(shop, mainImg) {
 
 // 상세 소개문 정리 (업체명/전화/위치 줄 제거, 소개 문장만 유지)
 function getShopIntroText(shop) {
+  const packed = window.shopArticles;
+  if (packed) {
+    const row = packed[shop.id] || packed[String(shop.id)];
+    const article = typeof row === 'string' ? row : row && row.article;
+    if (article && String(article).trim().length >= 80) {
+      return String(article).trim();
+    }
+  }
   let text = String(shop.description || '').trim();
   if (!text) {
     text = String(shop.detailContent || '').split('【')[0].trim();

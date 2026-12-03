@@ -3480,10 +3480,12 @@ body.detail-page .review-item:last-child {
 
 body.detail-page .detail-description {
   margin: 0;
-  line-height: 1.5;
+  line-height: 1.75;
   color: #444;
   font-size: 0.92rem;
   white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 body.detail-page .detail-section {
