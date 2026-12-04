@@ -926,6 +926,16 @@ body {
   transition: opacity 0.3s ease, visibility 0.3s ease;
 }
 
+.massage-list:not(.sorted) > *:nth-child(n + 21) {
+  display: none;
+}
+
+#shopListSentinel {
+  width: 100%;
+  height: 1px;
+  pointer-events: none;
+}
+
 .massage-card {
   background: white;
   border-radius: 16px;

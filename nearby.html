@@ -1231,31 +1231,16 @@
         return bits.length ? `<div class="image-overlay">${bits.join("")}</div>` : "";
       }
 
-      function renderList(list) {
-        const box = document.getElementById("shopList");
-        const noCoords = state.shops.filter((s) => !hasCoords(s)).length;
-        const help =
-          state.cat === "homecare"
-            ? ""
-            : noCoords && !list.length
-              ? `<div class="help">좌표가 있는 업체가 없습니다. <code>geocode.py</code>에 카카오 REST 키를 넣고 변환하세요.</div>`
-              : noCoords
-                ? `<div class="help">주소 변환 안 된 업체 ${noCoords}곳은 지도에서 제외됩니다.</div>`
-                : "";
-        const title = `${esc(state.my.label || "내 위치")} 기준 가까운 순 ${list.length}곳`;
-        if (!list.length) {
-          box.innerHTML = `${help}<h2>업체 0곳</h2><p class="empty">조건에 맞는 업체가 없습니다.</p>`;
-          return;
-        }
-        box.innerHTML =
-          help +
-          `<h2>${title}</h2>` +
-          list
-            .map((s) => {
-              const selected = String(s.id) === String(state.selectedId) ? " is-selected" : "";
-              const img = s.image || (s.images && s.images[0]) || "";
-              const detail = getDetailLine(s);
-              return `<a class="shop-card${selected}" data-id="${esc(s.id)}" id="card-${esc(s.id)}" href="shop/${esc(s.id)}.html">
+      const LIST_PAGE_SIZE = 20;
+      let listQueue = [];
+      let listShown = 0;
+      let listSentinelObserver = null;
+
+      function shopCardHtml(s) {
+        const selected = String(s.id) === String(state.selectedId) ? " is-selected" : "";
+        const img = s.image || (s.images && s.images[0]) || "";
+        const detail = getDetailLine(s);
+        return `<a class="shop-card${selected}" data-id="${esc(s.id)}" id="card-${esc(s.id)}" href="shop/${esc(s.id)}.html">
                 <div class="card-image">
                   ${img ? `<img src="${esc(img)}" alt="${esc(s.name)}" width="92" height="118">` : ""}
                   ${shopBadgeHtml(s)}
@@ -1268,8 +1253,65 @@
                   <p class="price"><span class="price-label">최저가</span>${esc(s.price || "가격 문의")}</p>
                 </div>
               </a>`;
-            })
-            .join("");
+      }
+
+      function appendListPage() {
+        const box = document.getElementById("shopList");
+        if (!box || listShown >= listQueue.length) return;
+        const next = listQueue.slice(listShown, listShown + LIST_PAGE_SIZE);
+        listShown += next.length;
+        const html = next.map(shopCardHtml).join("");
+        const sentinel = document.getElementById("nearbyListSentinel");
+        if (sentinel) sentinel.insertAdjacentHTML("beforebegin", html);
+        else box.insertAdjacentHTML("beforeend", html);
+      }
+
+      function ensureListSentinel(box) {
+        if (listSentinelObserver) {
+          listSentinelObserver.disconnect();
+          listSentinelObserver = null;
+        }
+        let sentinel = document.getElementById("nearbyListSentinel");
+        if (!sentinel) {
+          sentinel = document.createElement("div");
+          sentinel.id = "nearbyListSentinel";
+          sentinel.setAttribute("aria-hidden", "true");
+          sentinel.style.height = "1px";
+        }
+        box.appendChild(sentinel);
+        listSentinelObserver = new IntersectionObserver(
+          (entries) => {
+            if (!entries.some((entry) => entry.isIntersecting)) return;
+            if (listShown >= listQueue.length) return;
+            appendListPage();
+            if (listShown >= listQueue.length) listSentinelObserver.disconnect();
+          },
+          { root: box, rootMargin: "280px 0px", threshold: 0 }
+        );
+        listSentinelObserver.observe(sentinel);
+      }
+
+      function renderList(list) {
+        const box = document.getElementById("shopList");
+        const noCoords = state.shops.filter((s) => !hasCoords(s)).length;
+        const help =
+          state.cat === "homecare"
+            ? ""
+            : noCoords && !list.length
+              ? `<div class="help">좌표가 있는 업체가 없습니다. <code>geocode.py</code>에 카카오 REST 키를 넣고 변환하세요.</div>`
+              : noCoords
+                ? `<div class="help">주소 변환 안 된 업체 ${noCoords}곳은 지도에서 제외됩니다.</div>`
+                : "";
+        const title = `${esc(state.my.label || "내 위치")} 기준 가까운 순 ${list.length}곳`;
+        listQueue = list || [];
+        listShown = 0;
+        if (!list.length) {
+          box.innerHTML = `${help}<h2>업체 0곳</h2><p class="empty">조건에 맞는 업체가 없습니다.</p>`;
+          return;
+        }
+        box.innerHTML = help + `<h2>${title}</h2>`;
+        appendListPage();
+        ensureListSentinel(box);
       }
 
       function selectShop(id, fromList) {
@@ -1285,6 +1327,8 @@
         });
         if (fromList && state.engine) state.engine.focusShop(shop);
         if (!fromList) {
+          const idx = listQueue.findIndex((s) => String(s.id) === String(id));
+          while (idx >= 0 && listShown <= idx) appendListPage();
           const card = document.getElementById("card-" + id);
           if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
         }

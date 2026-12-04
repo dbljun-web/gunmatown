@@ -33,7 +33,7 @@ const THEMES = {
   foot: ['발마사지', '족욕'],
   spa: ['스파', 'SPA'],
 };
-const MAX_CARDS = 24;
+const MAX_CARDS = 20;
 
 function loadDistrictMap() {
   const text = fs.readFileSync(path.join(ROOT, 'js', 'script.js'), 'utf8');

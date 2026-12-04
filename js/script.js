@@ -7524,29 +7524,133 @@ function goToDetail(shopId) {
   window.location.href = `shop/${shopId}.html`;
 }
 
-// 스크롤 애니메이션
-function observeCards() {
-  const cards = document.querySelectorAll('.massage-card');
-  const observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.style.opacity = '1';
-          entry.target.style.transform = 'translateY(0)';
-        }
-      });
-    },
-    {
-      threshold: 0.1,
-    }
-  );
+const SHOP_PAGE_SIZE = 20;
+let listedShopQueue = [];
+let listedShopShown = 0;
+let listedShopLoading = false;
+let listedShopSentinelObserver = null;
 
-  cards.forEach((card) => {
+function resetListedShopPaging() {
+  listedShopQueue = [];
+  listedShopShown = 0;
+  if (listedShopSentinelObserver) {
+    listedShopSentinelObserver.disconnect();
+    listedShopSentinelObserver = null;
+  }
+}
+
+function shopCardRoot(node) {
+  if (!node || node.nodeType !== 1) return null;
+  if (node.classList && node.classList.contains('massage-card')) return node;
+  return node.querySelector ? node.querySelector('.massage-card') : null;
+}
+
+function observeNewShopCards(nodes) {
+  if (!window._shopCardFadeObserver) {
+    window._shopCardFadeObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.style.opacity = '1';
+            entry.target.style.transform = 'translateY(0)';
+            window._shopCardFadeObserver.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.1 }
+    );
+  }
+  Array.from(nodes || []).forEach((node) => {
+    const card = shopCardRoot(node);
+    if (!card || card.dataset.fadeBound === '1') return;
+    card.dataset.fadeBound = '1';
     card.style.opacity = '0';
     card.style.transform = 'translateY(20px)';
     card.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
-    observer.observe(card);
+    window._shopCardFadeObserver.observe(card);
   });
+}
+
+// 스크롤 애니메이션
+function observeCards() {
+  observeNewShopCards(document.querySelectorAll('.massage-card'));
+}
+
+function appendListedShopPage(listEl) {
+  if (
+    listedShopLoading ||
+    !listEl ||
+    listedShopShown >= listedShopQueue.length
+  ) {
+    return 0;
+  }
+  listedShopLoading = true;
+  const next = listedShopQueue.slice(
+    listedShopShown,
+    listedShopShown + SHOP_PAGE_SIZE
+  );
+  listedShopShown += next.length;
+  const html = next.map((shop) => createShopCard(shop)).join('');
+  const wrap = document.createElement('div');
+  wrap.innerHTML = html;
+  const added = Array.from(wrap.children);
+  const frag = document.createDocumentFragment();
+  added.forEach((el) => frag.appendChild(el));
+  const sentinel = document.getElementById('shopListSentinel');
+  if (sentinel && sentinel.parentNode === listEl) {
+    listEl.insertBefore(frag, sentinel);
+  } else {
+    listEl.appendChild(frag);
+  }
+  observeNewShopCards(added);
+  listedShopLoading = false;
+  return next.length;
+}
+
+function listedShopNearEnd() {
+  const sentinel = document.getElementById('shopListSentinel');
+  if (!sentinel) return false;
+  const rect = sentinel.getBoundingClientRect();
+  const viewH = window.innerHeight || document.documentElement.clientHeight || 0;
+  return rect.top < viewH + 480;
+}
+
+function maybeLoadMoreListedShops() {
+  const listEl = document.getElementById('massageList');
+  if (!listEl || listedShopShown >= listedShopQueue.length) return;
+  if (!listedShopNearEnd()) return;
+  appendListedShopPage(listEl);
+  if (listedShopShown < listedShopQueue.length && listedShopNearEnd()) {
+    maybeLoadMoreListedShops();
+  }
+}
+
+function bindListedShopScroll() {
+  if (window._listedShopScrollBound) return;
+  window._listedShopScrollBound = true;
+  const onScroll = () => maybeLoadMoreListedShops();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  document.addEventListener('scroll', onScroll, { passive: true });
+  document.body.addEventListener('scroll', onScroll, { passive: true });
+}
+
+function ensureShopListSentinel(listEl) {
+  if (!listEl) return;
+  let sentinel = document.getElementById('shopListSentinel');
+  if (!sentinel) {
+    sentinel = document.createElement('div');
+    sentinel.id = 'shopListSentinel';
+    sentinel.setAttribute('aria-hidden', 'true');
+  }
+  listEl.appendChild(sentinel);
+  bindListedShopScroll();
+  if (listedShopSentinelObserver) listedShopSentinelObserver.disconnect();
+  listedShopSentinelObserver = new IntersectionObserver(
+    () => maybeLoadMoreListedShops(),
+    { root: null, rootMargin: '480px 0px', threshold: 0 }
+  );
+  listedShopSentinelObserver.observe(sentinel);
+  maybeLoadMoreListedShops();
 }
 
 // 검색 결과 표시 후 애니메이션 적용 (최적화됨)
@@ -7558,6 +7662,7 @@ function displayMassageShopsWithAnimation(shops) {
 
 // 빈 상태 표시
 function displayEmptyState() {
+  resetListedShopPaging();
   massageList.innerHTML = `
         <div class="empty-state">
             <i class="fas fa-map-marker-alt"></i>
@@ -7870,6 +7975,7 @@ function displayMassageShops(shops, options = {}) {
   if (!listEl) return;
 
   if (!shops || shops.length === 0) {
+    resetListedShopPaging();
     listEl.innerHTML = `
             <div class="empty-state">
                 <i class="fas fa-search"></i>
@@ -7907,6 +8013,7 @@ function displayMassageShops(shops, options = {}) {
   sortedShops = sortedShops.filter(isListedShop);
 
   if (!sortedShops.length) {
+    resetListedShopPaging();
     listEl.innerHTML = `
             <div class="empty-state">
                 <i class="fas fa-search"></i>
@@ -7920,19 +8027,20 @@ function displayMassageShops(shops, options = {}) {
     return;
   }
 
-  listEl.innerHTML = sortedShops
-    .map((shop) => createShopCard(shop))
-    .join('');
+  resetListedShopPaging();
+  listedShopQueue = sortedShops;
+  listEl.innerHTML = '';
+  appendListedShopPage(listEl);
+  ensureShopListSentinel(listEl);
 
   // CSS .massage-list 기본이 opacity:0 이라 반드시 표시 처리
   listEl.classList.add('sorted');
   listEl.style.opacity = '1';
   listEl.style.visibility = 'visible';
 
-  // 카드 애니메이션 적용 (즉시 실행)
-  observeCards();
-
   // 스크롤 이벤트 리스너 - 국가별 마사지 섹션 숨기기
+  if (window._countryFilterScrollBound) return;
+  window._countryFilterScrollBound = true;
   let scrollTimeout;
   window.addEventListener('scroll', function () {
     // 스크롤이 발생하면 국가별 마사지 섹션들을 숨김
